@@ -40,7 +40,14 @@ An Android local music player inspired by the terminal hacking tool used by Marc
 
 ### 📸 Screenshots
 <p align="center">
-  <!-- TODO: заменить на скриншоты плеера -->
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_19_33_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/92f15264-1254-47cc-b40b-f6dc1a8f8aef" />
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_22_35_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/51ef56b1-d2bf-41d2-a6bd-50bcc1267204" />
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_27_73_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/446062d3-c82e-4f85-8776-23da89749fd4" />
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_31_57_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/c54b5d39-3c10-45e3-938b-1187984a4083" />
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_34_49_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/4df1ab86-9f34-4de3-990c-5cb7c397f1e8" />
+  <img width="2400" height="1080" alt="Screenshot_2026_07_31_23_38_44_04_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/533cc8a3-938a-4790-8613-2921d8acbf41" />
+  <img width="2400" height="1080" alt="Screenshot_2026_07_31_23_38_50_55_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/32857151-6123-4b97-b3c6-a9cb72c5e23d" />
+
 </p>
 
 ### 🚀 Status
@@ -82,7 +89,13 @@ t.me/ch341_turbulentnosty
 
 ### 📸 Скриншоты
 <p align="center">
-  <!-- TODO: заменить на скриншоты плеера -->
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_19_33_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/92f15264-1254-47cc-b40b-f6dc1a8f8aef" />
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_22_35_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/51ef56b1-d2bf-41d2-a6bd-50bcc1267204" />
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_27_73_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/446062d3-c82e-4f85-8776-23da89749fd4" />
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_31_57_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/c54b5d39-3c10-45e3-938b-1187984a4083" />
+  <img width="1080" height="2400" alt="Screenshot_2026_07_31_23_38_34_49_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/4df1ab86-9f34-4de3-990c-5cb7c397f1e8" />
+  <img width="2400" height="1080" alt="Screenshot_2026_07_31_23_38_44_04_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/533cc8a3-938a-4790-8613-2921d8acbf41" />
+  <img width="2400" height="1080" alt="Screenshot_2026_07_31_23_38_50_55_74f9e56a2c074496921bf313dbde6b64" src="https://github.com/user-attachments/assets/32857151-6123-4b97-b3c6-a9cb72c5e23d" />
 </p>
 
 ### 🚀 Статус проекта
