@@ -29,10 +29,11 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = mediaSession.player
-        if (!player.playWhenReady || player.mediaItemCount == 0) {
-            stopSelf()
+        mediaSession.player.apply {
+            stop()
+            clearMediaItems()
         }
+        stopSelf()
         super.onTaskRemoved(rootIntent)
     }
 
