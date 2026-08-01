@@ -38,6 +38,9 @@ An Android local music player inspired by the terminal hacking tool used by Marc
 * **IDE:** Android Studio
 * **Development Environment:** Arch Linux
 
+### Changelog
+* See the changelog in the new update in "CHANGELOG.md"
+
 ### 📸 Screenshots
 <p align="center">
 <table>
@@ -91,6 +94,9 @@ t.me/ch341_turbulentnosty
 * **Стек:** Kotlin, Jetpack Compose (Material3), Room, Media3 (ExoPlayer + MediaSession)
 * **Среда разработки:** Android Studio
 * **ОС разработчика:** Linux (Arch Linux)
+
+### Изменения
+* Смотрите изменения в новых обновлениях в файле "CHANGELOG.md"
 
 ### 📸 Скриншоты
 <p align="center">
