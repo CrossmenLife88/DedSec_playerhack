@@ -2,6 +2,7 @@ package com.example.dedsec_playerhack
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +38,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.example.dedsec_playerhack.data.AppDatabase
@@ -44,6 +50,7 @@ import com.example.dedsec_playerhack.data.ExtendedTrackInfo
 import com.example.dedsec_playerhack.data.FolderImporter
 import com.example.dedsec_playerhack.data.MusicFolder
 import com.example.dedsec_playerhack.data.Track
+import com.example.dedsec_playerhack.data.displayTitle
 import com.example.dedsec_playerhack.data.formatFileSize
 import com.example.dedsec_playerhack.data.getExtendedTrackInfo
 import com.example.dedsec_playerhack.player.PlayerManager
@@ -51,10 +58,14 @@ import com.example.dedsec_playerhack.ui.FullPlayerScreen
 import com.example.dedsec_playerhack.ui.MiniPlayer
 import com.example.dedsec_playerhack.ui.TrackCoverArt
 import com.example.dedsec_playerhack.ui.theme.DedSec_playerhackTheme
+import com.example.dedsec_playerhack.ui.settings.SettingsWindow
+import com.example.dedsec_playerhack.ui.settings.PlayerSettingsState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.io.File
 import com.example.dedsec_playerhack.ui.HackVisualScreen
 
 class MainActivity : ComponentActivity() {
@@ -106,12 +117,24 @@ fun MainScreen(playerManager: PlayerManager) {
 
     var selectedFolder by remember { mutableStateOf<MusicFolder?>(null) }
     var actionFolder by remember { mutableStateOf<MusicFolder?>(null) }
+    var pendingCoverFolder by remember { mutableStateOf<MusicFolder?>(null) }
     var isFullPlayerVisible by remember { mutableStateOf(false) }
     var showTrackInfo by remember { mutableStateOf(false) }
     var extendedInfo by remember { mutableStateOf<ExtendedTrackInfo?>(null) }
     var sortMode by remember { mutableStateOf(TrackSortMode.NAME) }
     var folderSearchQuery by remember { mutableStateOf("") }
     var trackSearchQuery by remember { mutableStateOf("") }
+    var showSettings by remember { mutableStateOf(false) }
+    var eqAboveMiniPlayer by rememberSaveable { mutableStateOf(false) }
+    var tallFolderRows by rememberSaveable { mutableStateOf(false) }
+    var renamingTrack by remember { mutableStateOf<Track?>(null) }
+    var renameText by remember { mutableStateOf(TextFieldValue("")) }
+
+    // Hoisted so both the top bar (TOTAL label) and the folder content below
+    // can read the same live list without two separate DB collectors.
+    val tracks by remember(selectedFolder) {
+        selectedFolder?.let { db.trackDao().getByFolder(it.id) } ?: flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
 
     var showRemainingTime by rememberSaveable { mutableStateOf(false) }
 
@@ -138,8 +161,10 @@ fun MainScreen(playerManager: PlayerManager) {
         }
     }
 
-    BackHandler(enabled = isFullPlayerVisible || selectedFolder != null || actionFolder != null || showHackScreen || showTrackInfo) {
+    BackHandler(enabled = isFullPlayerVisible || selectedFolder != null || actionFolder != null || showHackScreen || showTrackInfo || showSettings || renamingTrack != null) {
         when {
+            renamingTrack != null -> renamingTrack = null
+            showSettings -> showSettings = false
             showTrackInfo -> showTrackInfo = false
             isFullPlayerVisible -> isFullPlayerVisible = false
             showHackScreen -> showHackScreen = false
@@ -187,6 +212,25 @@ fun MainScreen(playerManager: PlayerManager) {
         }
     }
 
+    val coverPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val targetFolder = pendingCoverFolder
+        pendingCoverFolder = null
+        if (uri == null || targetFolder == null) return@rememberLauncherForActivityResult
+
+        (context as ComponentActivity).lifecycleScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                saveCoverImageToInternalStorage(context, targetFolder.id, uri)
+            }
+            if (savedPath != null) {
+                db.musicFolderDao().setCoverImagePath(targetFolder.id, savedPath)
+            } else {
+                Toast.makeText(context, "Не удалось сохранить обложку", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -207,19 +251,23 @@ fun MainScreen(playerManager: PlayerManager) {
                             text = if (selectedFolder == null) ">> DEDSEC_PLAYER.BAT" else ">> ${selectedFolder?.displayName}",
                             style = MaterialTheme.typography.titleLarge,
                             color = cAccent,
-                            modifier = Modifier.clickable(
+                            modifier = Modifier.combinedClickable(
                                 indication = null,
-                                interactionSource = remember { MutableInteractionSource() }
-                            ) {
-                                val now = System.currentTimeMillis()
-                                if (now - lastTapTime > 1500) tapCount = 0
-                                lastTapTime = now
-                                tapCount++
-                                if (tapCount >= 5) {
-                                    tapCount = 0
-                                    showHackScreen = true
+                                interactionSource = remember { MutableInteractionSource() },
+                                onClick = {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastTapTime > 1500) tapCount = 0
+                                    lastTapTime = now
+                                    tapCount++
+                                    if (tapCount >= 5) {
+                                        tapCount = 0
+                                        showHackScreen = true
+                                    }
+                                },
+                                onLongClick = {
+                                    if (selectedFolder == null) showSettings = true
                                 }
-                            }
+                            )
                         )
                     },
                     navigationIcon = {
@@ -240,26 +288,42 @@ fun MainScreen(playerManager: PlayerManager) {
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
                             )
                         } else {
-                            Text(
-                                text = "[SORT: ${sortMode.label}]",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cActive,
-                                modifier = Modifier
-                                    .clickable { sortMode = sortMode.next() }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = ">>TOTAL = ${tracks.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cDim,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                                )
+                                Text(
+                                    text = "[SORT: ${sortMode.label}]",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cActive,
+                                    modifier = Modifier
+                                        .clickable { sortMode = sortMode.next() }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
                 )
             },
             bottomBar = {
                 if (playerManager.currentTrack != null) {
-                    MiniPlayer(
-                        playerManager = playerManager,
-                        onExpand = { isFullPlayerVisible = true },
-                        showRemainingTime = showRemainingTime,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
+                    Surface(
+                        color = Color.Transparent,
+                        contentColor = cAccent,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp
+                    ) {
+                        MiniPlayer(
+                            playerManager = playerManager,
+                            onExpand = { isFullPlayerVisible = true },
+                            showRemainingTime = showRemainingTime,
+                            showEqualizer = eqAboveMiniPlayer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         ) { padding ->
@@ -296,6 +360,7 @@ fun MainScreen(playerManager: PlayerManager) {
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
                             items(filteredFolders, key = { it.id }) { folder ->
                                 val borderColor = if (folder.isPinned) Color(0xFFFFD700) else Color.White
+                                val hasCover = !folder.coverImagePath.isNullOrBlank()
 
                                 Box(
                                     modifier = Modifier
@@ -309,12 +374,29 @@ fun MainScreen(playerManager: PlayerManager) {
                                         )
                                         .padding(12.dp)
                                 ) {
-                                    Column {
-                                        Text(
-                                            text = (if (folder.isPinned) "★ " else "") + "[DIR] >> ${folder.displayName}",
-                                            color = if (folder.isPinned) Color(0xFFFFD700) else cAccent,
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
+                                    if (hasCover) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            FolderCoverImage(
+                                                path = folder.coverImagePath!!,
+                                                modifier = Modifier
+                                                    .size(56.dp)
+                                                    .border(1.dp, Color.White)
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Text(
+                                                text = (if (folder.isPinned) "★ " else "") + "♫♫ [DIR] >> ${folder.displayName}",
+                                                color = if (folder.isPinned) Color(0xFFFFD700) else cAccent,
+                                                style = MaterialTheme.typography.bodyLarge
+                                            )
+                                        }
+                                    } else {
+                                        Column {
+                                            Text(
+                                                text = (if (folder.isPinned) "★ " else "") + "♫♫ [DIR] >> ${folder.displayName}",
+                                                color = if (folder.isPinned) Color(0xFFFFD700) else cAccent,
+                                                style = MaterialTheme.typography.bodyLarge
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -322,10 +404,9 @@ fun MainScreen(playerManager: PlayerManager) {
                     }
                 } else {
                     val currentFolder = selectedFolder!!
-                    val tracks by db.trackDao().getByFolder(currentFolder.id).collectAsState(initial = emptyList())
                     val sortedTracks = remember(tracks, sortMode) {
                         when (sortMode) {
-                            TrackSortMode.NAME -> tracks.sortedBy { it.title.lowercase() }
+                            TrackSortMode.NAME -> tracks.sortedBy { it.displayTitle.lowercase() }
                             TrackSortMode.ARTIST -> tracks.sortedBy { (it.artist ?: "").lowercase() }
                             TrackSortMode.DATE -> tracks.sortedByDescending { it.dateAdded }
                         }
@@ -333,7 +414,7 @@ fun MainScreen(playerManager: PlayerManager) {
                     val filteredTracks = remember(sortedTracks, trackSearchQuery) {
                         if (trackSearchQuery.isBlank()) sortedTracks
                         else sortedTracks.filter {
-                            it.title.contains(trackSearchQuery, ignoreCase = true) ||
+                            it.displayTitle.contains(trackSearchQuery, ignoreCase = true) ||
                                     (it.artist?.contains(trackSearchQuery, ignoreCase = true) == true)
                         }
                     }
@@ -366,9 +447,13 @@ fun MainScreen(playerManager: PlayerManager) {
                                         .padding(vertical = 4.dp)
                                         .border(1.dp, if (isCurrentPlaying) cActive else Color.White)
                                         .background(Color.Black)
-                                        .clickable {
-                                            playerManager.playPlaylist(filteredTracks, track)
-                                        }
+                                        .combinedClickable(
+                                            onClick = { playerManager.playPlaylist(filteredTracks, track) },
+                                            onLongClick = {
+                                                renamingTrack = track
+                                                renameText = TextFieldValue(track.displayTitle)
+                                            }
+                                        )
                                         .padding(10.dp)
                                 ) {
                                     Row(
@@ -391,7 +476,7 @@ fun MainScreen(playerManager: PlayerManager) {
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Column {
                                                 Text(
-                                                    text = track.title,
+                                                    text = track.displayTitle,
                                                     style = MaterialTheme.typography.bodyLarge,
                                                     color = if (isCurrentPlaying) cActive else cAccent
                                                 )
@@ -489,6 +574,41 @@ fun MainScreen(playerManager: PlayerManager) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    if (folder.coverImagePath.isNullOrBlank()) {
+                                        pendingCoverFolder = folder
+                                        actionFolder = null
+                                        coverPickerLauncher.launch("image/*")
+                                    } else {
+                                        val oldPath = folder.coverImagePath
+                                        coroutineScope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                oldPath?.let { File(it).delete() }
+                                            }
+                                            db.musicFolderDao().setCoverImagePath(folder.id, null)
+                                        }
+                                        actionFolder = null
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "♫♫",
+                                color = cAccent,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (folder.coverImagePath.isNullOrBlank()) "ADD PHOTO" else "DELETE PHOTO",
+                                color = cAccent,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
                                     coroutineScope.launch {
                                         db.trackDao().deleteByFolder(folder.id)
                                         db.musicFolderDao().delete(folder)
@@ -510,6 +630,123 @@ fun MainScreen(playerManager: PlayerManager) {
                                 text = "DELETE",
                                 color = Color(0xFFFF003C),
                                 style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showSettings) {
+            SettingsWindow(
+                settings = PlayerSettingsState(
+                    equalizerAboveMiniPlayer = eqAboveMiniPlayer,
+                    tallFolderRows = tallFolderRows,
+                ),
+                cAccent = cAccent,
+                onEqualizerAboveMiniPlayerChange = { eqAboveMiniPlayer = it },
+                onTallFolderRowsChange = { tallFolderRows = it },
+                onDismiss = { showSettings = false },
+            )
+        }
+
+        renamingTrack?.let { track ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.9f))
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) { renamingTrack = null }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .width(300.dp)
+                        .border(1.dp, cAccent)
+                        .background(Color.Black)
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() }
+                        ) { }
+                        .padding(16.dp)
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = ">> RENAME.SYS",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = cAccent
+                            )
+                            Text(
+                                text = "[X]",
+                                color = cAccent,
+                                modifier = Modifier
+                                    .clickable { renamingTrack = null }
+                                    .padding(4.dp)
+                            )
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, cAccent.copy(alpha = 0.5f))
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            BasicTextField(
+                                value = renameText,
+                                onValueChange = { renameText = it },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = cAccent),
+                                cursorBrush = SolidColor(cAccent),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (track.customTitle != null) {
+                                Text(
+                                    text = "RESET",
+                                    color = Color(0xFFFF003C),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier
+                                        .clickable {
+                                            coroutineScope.launch {
+                                                db.trackDao().setCustomTitle(track.id, null)
+                                            }
+                                            renamingTrack = null
+                                        }
+                                        .padding(8.dp)
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.width(1.dp))
+                            }
+                            Text(
+                                text = "SAVE",
+                                color = cActive,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier
+                                    .clickable {
+                                        val newTitle = renameText.text.trim().ifBlank { null }
+                                        coroutineScope.launch {
+                                            db.trackDao().setCustomTitle(track.id, newTitle)
+                                        }
+                                        renamingTrack = null
+                                    }
+                                    .padding(8.dp)
                             )
                         }
                     }
@@ -571,7 +808,10 @@ fun MainScreen(playerManager: PlayerManager) {
                             }
                             Spacer(Modifier.height(16.dp))
 
-                            InfoRow("TITLE", track.title, cDim, cAccent)
+                            InfoRow("TITLE", track.displayTitle, cDim, cAccent)
+                            if (track.customTitle != null) {
+                                InfoRow("ORIGINAL_TITLE", track.title, cDim, cAccent, small = true)
+                            }
                             InfoRow("ARTIST", if (track.artist.isNullOrBlank()) "UNKNOWN" else track.artist!!, cDim, cAccent)
                             InfoRow("ALBUM", extendedInfo?.album ?: "—", cDim, cAccent)
                             InfoRow("GENRE", extendedInfo?.genre ?: "—", cDim, cAccent)
@@ -663,5 +903,51 @@ fun InfoRow(label: String, value: String, labelColor: Color, valueColor: Color, 
             style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
             color = valueColor
         )
+    }
+}
+
+// Decodes a locally-stored cover image file off the main thread and draws it,
+// cropped to fill its bounds. Shows nothing while decoding (folder row still
+// has its dark background underneath).
+@Composable
+fun FolderCoverImage(path: String, modifier: Modifier = Modifier) {
+    var bitmap by remember(path) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(path) {
+        bitmap = withContext(Dispatchers.IO) {
+            BitmapFactory.decodeFile(path)?.asImageBitmap()
+        }
+    }
+
+    Box(modifier = modifier.background(Color.DarkGray)) {
+        bitmap?.let {
+            Image(
+                bitmap = it,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+    }
+}
+
+// Copies the picked image into the app's private storage as
+// covers/cover_<folderId>.jpg, overwriting any previous cover for that
+// folder. Returns the absolute path to store in the database, or null on
+// failure.
+suspend fun saveCoverImageToInternalStorage(
+    context: android.content.Context,
+    folderId: Long,
+    sourceUri: Uri
+): String? {
+    return try {
+        val coversDir = File(context.filesDir, "covers").apply { mkdirs() }
+        val destFile = File(coversDir, "cover_$folderId.jpg")
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            destFile.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        destFile.absolutePath
+    } catch (e: Exception) {
+        null
     }
 }

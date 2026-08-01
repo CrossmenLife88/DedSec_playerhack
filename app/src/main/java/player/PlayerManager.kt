@@ -6,9 +6,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.palette.graphics.Palette
@@ -24,6 +26,13 @@ data class PlayerColors(
     val accent: Color,
     val accentDim: Color,
     val active: Color
+)
+
+// One entry in the upcoming-queue popup: the track itself, plus the timeline
+// window index needed to jump straight to it via MediaController.seekTo(...).
+data class UpNextEntry(
+    val windowIndex: Int,
+    val track: Track
 )
 
 class PlayerManager(private val context: Context) {
@@ -53,6 +62,11 @@ class PlayerManager(private val context: Context) {
     var playerColors by mutableStateOf<PlayerColors?>(null)
         private set
 
+    // Tracks coming up next, in actual playback order (honors shuffle + repeat).
+    // Drives the "[>>NEXT] song_name" line + the up-next popup list in the full player.
+    var upNextTracks by mutableStateOf<List<UpNextEntry>>(emptyList())
+        private set
+
     init {
         val sessionToken = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
@@ -75,6 +89,7 @@ class PlayerManager(private val context: Context) {
                     val track = trackByMediaId[mediaItem?.mediaId]
                     currentTrack = track
                     updatePlayerColors(track)
+                    refreshUpNext()
                 }
 
                 override fun onRepeatModeChanged(exoRepeatMode: Int) {
@@ -83,10 +98,16 @@ class PlayerManager(private val context: Context) {
                         Player.REPEAT_MODE_ONE -> RepeatMode.ONE
                         else -> RepeatMode.OFF
                     }
+                    refreshUpNext()
                 }
 
                 override fun onShuffleModeEnabledChanged(enabled: Boolean) {
                     isShuffleEnabled = enabled
+                    refreshUpNext()
+                }
+
+                override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                    refreshUpNext()
                 }
             })
 
@@ -131,6 +152,7 @@ class PlayerManager(private val context: Context) {
         ctrl.setMediaItems(mediaItems, startIndex, 0L)
         ctrl.prepare()
         ctrl.play()
+        refreshUpNext()
     }
 
     fun togglePlayPause() {
@@ -140,6 +162,13 @@ class PlayerManager(private val context: Context) {
 
     fun playNext() = controller?.seekToNext()
     fun playPrevious() = controller?.seekToPrevious()
+
+    // Jump straight to a specific entry from the up-next popup.
+    fun playFromQueue(entry: UpNextEntry) {
+        val ctrl = controller ?: return
+        ctrl.seekTo(entry.windowIndex, 0L)
+        ctrl.play()
+    }
 
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs)
@@ -151,6 +180,7 @@ class PlayerManager(private val context: Context) {
         controller?.clearMediaItems()
         currentTrack = null
         playerColors = null
+        upNextTracks = emptyList()
     }
 
     fun cycleRepeatMode() {
@@ -167,11 +197,43 @@ class PlayerManager(private val context: Context) {
         ctrl.shuffleModeEnabled = !ctrl.shuffleModeEnabled
     }
 
+    // Walks the player's timeline forward from the current window, honoring
+    // shuffle order and repeat mode, and resolves each window back to a Track
+    // alongside the window index needed to jump to it directly.
+    private fun refreshUpNext() {
+        val ctrl = controller
+        if (ctrl == null) {
+            upNextTracks = emptyList()
+            return
+        }
+        val timeline = ctrl.currentTimeline
+        if (timeline.isEmpty) {
+            upNextTracks = emptyList()
+            return
+        }
+
+        val upcoming = mutableListOf<UpNextEntry>()
+        val window = Timeline.Window()
+        var index = ctrl.currentMediaItemIndex
+        var guard = 0
+        val maxToShow = 20
+
+        while (guard < timeline.windowCount && upcoming.size < maxToShow) {
+            index = timeline.getNextWindowIndex(index, ctrl.repeatMode, ctrl.shuffleModeEnabled)
+            if (index == C.INDEX_UNSET) break
+            val mediaId = timeline.getWindow(index, window).mediaItem.mediaId
+            trackByMediaId[mediaId]?.let { upcoming.add(UpNextEntry(index, it)) }
+            guard++
+        }
+
+        upNextTracks = upcoming
+    }
+
     private fun updatePlayerColors(track: Track?) {
         playerColors = null
         if (track == null || !track.hasCoverArt) return
         scope.launch {
-            val bitmap = CoverArtCache.getBitmap(context, track.uri, track.hasCoverArt) ?: return@launch
+            val bitmap = CoverArtCache.getFull(context, track.uri, track.hasCoverArt) ?: return@launch
             playerColors = withContext(Dispatchers.Default) { extractPlayerColors(bitmap) }
         }
     }

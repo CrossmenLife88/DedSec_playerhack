@@ -8,20 +8,17 @@ import androidx.media3.session.MediaSessionService
 import com.example.dedsec_playerhack.MainActivity
 
 class PlaybackService : MediaSessionService() {
-
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
 
     override fun onCreate() {
         super.onCreate()
-        player = ExoPlayer.Builder(this).build()
-
+        player = ExoPlayer.Builder(this, VisualizerRenderersFactory(this)).build()
         val sessionActivityIntent = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
             this, 0, sessionActivityIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(pendingIntent)
             .build()

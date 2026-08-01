@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MusicFolderDao {
-
     @Query("SELECT * FROM music_folders ORDER BY isPinned DESC, displayName ASC")
     fun getAllSortedByName(): Flow<List<MusicFolder>>
 
@@ -20,4 +19,7 @@ interface MusicFolderDao {
 
     @Query("UPDATE music_folders SET isPinned = :pinned WHERE id = :folderId")
     suspend fun setPinned(folderId: Long, pinned: Boolean)
+
+    @Query("UPDATE music_folders SET coverImagePath = :path WHERE id = :folderId")
+    suspend fun setCoverImagePath(folderId: Long, path: String?)
 }

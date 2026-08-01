@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -20,10 +22,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.dedsec_playerhack.data.displayTitle
+import com.example.dedsec_playerhack.player.AudioVisualizerData
 import com.example.dedsec_playerhack.player.PlayerManager
 import com.example.dedsec_playerhack.player.RepeatMode
+import com.example.dedsec_playerhack.player.UpNextEntry
 import java.util.Locale
 import java.util.Random
 
@@ -89,11 +95,48 @@ fun PixelWaveformSeekBar(
     }
 }
 
+// cava-style reactive bars. Reads the live analysis from AudioVisualizerData;
+// when not playing, renders flat (no frozen last-frame ghosting).
+@Composable
+fun EqualizerBars(
+    isPlaying: Boolean,
+    barColor: Color,
+    modifier: Modifier = Modifier,
+    barHeight: Dp = 28.dp
+) {
+    val levels by AudioVisualizerData.barLevels
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(barHeight)
+            .background(Color.Transparent)
+    ) {
+        val activeLevels = if (isPlaying) levels else FloatArray(levels.size)
+        val barCount = activeLevels.size
+        if (barCount == 0) return@Canvas
+
+        val width = size.width
+        val height = size.height
+        val barWidth = width / barCount
+        val gap = 2.dp.toPx()
+
+        activeLevels.forEachIndexed { index, level ->
+            val left = index * barWidth + gap / 2
+            val barWidthActual = (barWidth - gap).coerceAtLeast(1f)
+            val barH = (height * level).coerceAtLeast(2f)
+            val top = height - barH
+            drawRect(color = barColor, topLeft = Offset(left, top), size = Size(barWidthActual, barH))
+        }
+    }
+}
+
 @Composable
 fun MiniPlayer(
     playerManager: PlayerManager,
     onExpand: () -> Unit,
     showRemainingTime: Boolean = false,
+    showEqualizer: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val track = playerManager.currentTrack ?: return
@@ -103,83 +146,94 @@ fun MiniPlayer(
     val cAccent = colors?.accent ?: Color.White
     val cDim = colors?.accentDim ?: Color.Gray
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .border(1.dp, Color.White)
-            .background(Color.Black)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount < -15) onExpand()
-                }
-            }
-            .clickable { onExpand() }
-            .padding(10.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Box(modifier = Modifier.size(28.dp)) {
-                        TrackCoverArt(track = track, modifier = Modifier.fillMaxSize(), compact = true)
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showEqualizer) {
+            EqualizerBars(
+                isPlaying = playerManager.isPlaying,
+                barColor = cAccent,
+                barHeight = 20.dp,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .border(1.dp, Color.White)
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { _, dragAmount ->
+                        if (dragAmount < -15) onExpand()
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(text = track.title, style = MaterialTheme.typography.bodyMedium, color = cAccent, maxLines = 1)
+                }
+                .clickable { onExpand() }
+                .padding(10.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(modifier = Modifier.size(28.dp)) {
+                            TrackCoverArt(track = track, modifier = Modifier.fillMaxSize(), compact = true)
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(text = track.displayTitle, style = MaterialTheme.typography.bodyMedium, color = cAccent, maxLines = 1)
+                            Text(
+                                text = if (track.artist.isNullOrBlank()) "UNKNOWN_ARTIST" else track.artist,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cDim,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (track.artist.isNullOrBlank()) "UNKNOWN_ARTIST" else track.artist,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cDim,
-                            maxLines = 1
+                            text = if (playerManager.isPlaying) "[❚❚]" else "[►]",
+                            color = cAccent,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier
+                                .clickable { playerManager.togglePlayPause() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                        Text(
+                            text = "[>>]",
+                            color = cAccent,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier
+                                .clickable { playerManager.playNext() }
+                                .padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                         )
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.height(6.dp))
+
+                PixelWaveformSeekBar(
+                    trackId = track.id,
+                    currentPositionMs = position,
+                    durationMs = duration,
+                    onSeek = { playerManager.seekTo(it) },
+                    barCount = 70,
+                    waveHeight = 16.dp,
+                    playedColor = cAccent
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(text = formatTime(position), color = cAccent, style = MaterialTheme.typography.labelSmall)
                     Text(
-                        text = if (playerManager.isPlaying) "[❚❚]" else "[►]",
-                        color = cAccent,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier
-                            .clickable { playerManager.togglePlayPause() }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                    Text(
-                        text = "[>>]",
-                        color = cAccent,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier
-                            .clickable { playerManager.playNext() }
-                            .padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                        text = if (showRemainingTime) formatRemainingTime(duration - position) else formatTime(duration),
+                        color = cDim,
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            PixelWaveformSeekBar(
-                trackId = track.id,
-                currentPositionMs = position,
-                durationMs = duration,
-                onSeek = { playerManager.seekTo(it) },
-                barCount = 70,
-                waveHeight = 16.dp,
-                playedColor = cAccent
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(text = formatTime(position), color = cAccent, style = MaterialTheme.typography.labelSmall)
-                Text(
-                    text = if (showRemainingTime) formatRemainingTime(duration - position) else formatTime(duration),
-                    color = cDim,
-                    style = MaterialTheme.typography.labelSmall
-                )
             }
         }
     }
@@ -199,6 +253,8 @@ fun FullPlayerScreen(
     val colors = playerManager.playerColors
     val cAccent = colors?.accent ?: Color.White
     val cDim = colors?.accentDim ?: Color.Gray
+
+    var showQueuePopup by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -254,7 +310,7 @@ fun FullPlayerScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(text = track.title, style = MaterialTheme.typography.titleMedium, color = cAccent, maxLines = 1)
+                            Text(text = track.displayTitle, style = MaterialTheme.typography.titleMedium, color = cAccent, maxLines = 1)
                             Text(
                                 text = if (track.artist.isNullOrBlank()) "UNKNOWN_ARTIST" else track.artist,
                                 style = MaterialTheme.typography.bodySmall,
@@ -288,6 +344,12 @@ fun FullPlayerScreen(
 
                         ShuffleRepeatRow(playerManager, cAccent)
 
+                        NextTrackLine(
+                            upNext = playerManager.upNextTracks,
+                            dimColor = cDim,
+                            onClick = { showQueuePopup = true }
+                        )
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -307,6 +369,13 @@ fun FullPlayerScreen(
                                 modifier = Modifier.clickable { playerManager.playNext() }.padding(8.dp)
                             )
                         }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        EqualizerBars(
+                            isPlaying = playerManager.isPlaying,
+                            barColor = cAccent,
+                            barHeight = 24.dp
+                        )
                     }
                 }
             }
@@ -342,7 +411,7 @@ fun FullPlayerScreen(
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = track.title, style = MaterialTheme.typography.headlineSmall, color = cAccent, maxLines = 2)
+                    Text(text = track.displayTitle, style = MaterialTheme.typography.headlineSmall, color = cAccent, maxLines = 2)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = if (track.artist.isNullOrBlank()) "UNKNOWN_ARTIST" else track.artist,
@@ -377,10 +446,17 @@ fun FullPlayerScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
                     ShuffleRepeatRow(playerManager, cAccent)
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    NextTrackLine(
+                        upNext = playerManager.upNextTracks,
+                        dimColor = cDim,
+                        onClick = { showQueuePopup = true }
+                    )
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -398,7 +474,27 @@ fun FullPlayerScreen(
                         modifier = Modifier.clickable { playerManager.playNext() }.padding(12.dp)
                     )
                 }
+
+                EqualizerBars(
+                    isPlaying = playerManager.isPlaying,
+                    barColor = cAccent,
+                    barHeight = 32.dp,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                )
             }
+        }
+
+        if (showQueuePopup) {
+            UpNextPopup(
+                entries = playerManager.upNextTracks,
+                cAccent = cAccent,
+                cDim = cDim,
+                onSelect = { entry ->
+                    playerManager.playFromQueue(entry)
+                    showQueuePopup = false
+                },
+                onDismiss = { showQueuePopup = false }
+            )
         }
     }
 }
@@ -426,6 +522,119 @@ private fun ShuffleRepeatRow(playerManager: PlayerManager, activeColor: Color) {
             color = if (playerManager.repeatMode == RepeatMode.OFF) Color.White else activeColor,
             modifier = Modifier.clickable { playerManager.cycleRepeatMode() }.padding(8.dp)
         )
+    }
+}
+
+@Composable
+private fun NextTrackLine(
+    upNext: List<UpNextEntry>,
+    dimColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val next = upNext.firstOrNull() ?: return
+
+    Text(
+        text = "[>>NEXT] ${next.track.displayTitle}",
+        style = MaterialTheme.typography.labelSmall,
+        color = dimColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+    )
+}
+
+@Composable
+private fun UpNextPopup(
+    entries: List<UpNextEntry>,
+    cAccent: Color,
+    cDim: Color,
+    onSelect: (UpNextEntry) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.9f))
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() }
+            ) { onDismiss() }
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .width(320.dp)
+                .heightIn(max = 520.dp)
+                .border(1.dp, cAccent)
+                .background(Color.Black)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() }
+                ) { }
+                .padding(16.dp)
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = ">> UP_NEXT.SYS",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cAccent
+                    )
+                    Text(
+                        text = "[X]",
+                        color = cAccent,
+                        modifier = Modifier.clickable { onDismiss() }.padding(4.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                if (entries.isEmpty()) {
+                    Text(
+                        text = "[SYSTEM] >> Queue is empty.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cDim
+                    )
+                } else {
+                    LazyColumn {
+                        items(entries, key = { it.windowIndex }) { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelect(entry) }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .border(1.dp, Color.White.copy(alpha = 0.5f))
+                                        .background(Color.DarkGray)
+                                ) {
+                                    TrackCoverArt(track = entry.track, modifier = Modifier.fillMaxSize(), compact = true)
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = entry.track.displayTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = cAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

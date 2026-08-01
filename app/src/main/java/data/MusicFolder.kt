@@ -10,5 +10,7 @@ data class MusicFolder(
     val uri: String,
     val displayName: String,
     val isPinned: Boolean = false,
-    val dateAdded: Long
+    val dateAdded: Long,
+    // Absolute path to a locally-copied cover image file, null if none set.
+    val coverImagePath: String? = null
 )

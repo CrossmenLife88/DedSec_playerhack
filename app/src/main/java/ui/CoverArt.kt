@@ -19,11 +19,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 @Composable
 fun TrackCoverArt(track: Track, modifier: Modifier = Modifier, compact: Boolean = false) {
     val context = LocalContext.current
-    var bitmap by remember(track.uri) { mutableStateOf(CoverArtCache.cache.get(track.uri)) }
 
-    LaunchedEffect(track.uri) {
+    // compact rows (list items, mini player, popups) use the small thumb
+    // cache; the full player uses the larger one — separate tiers so a
+    // scrolling list doesn't evict full-size art, and vice versa.
+    var bitmap by remember(track.uri, compact) {
+        mutableStateOf(
+            if (compact) CoverArtCache.thumbCache.get(track.uri)
+            else CoverArtCache.fullCache.get(track.uri)
+        )
+    }
+
+    LaunchedEffect(track.uri, compact) {
         if (bitmap == null) {
-            bitmap = CoverArtCache.getBitmap(context, track.uri, track.hasCoverArt)
+            bitmap = if (compact) {
+                CoverArtCache.getThumb(context, track.uri, track.hasCoverArt)
+            } else {
+                CoverArtCache.getFull(context, track.uri, track.hasCoverArt)
+            }
         }
     }
 

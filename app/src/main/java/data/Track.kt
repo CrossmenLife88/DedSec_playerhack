@@ -13,5 +13,13 @@ data class Track(
     val artist: String?,
     val durationMs: Long,
     val hasCoverArt: Boolean,
-    val dateAdded: Long = System.currentTimeMillis()
+    val dateAdded: Long = System.currentTimeMillis(),
+    // In-app display name override. The actual file and its tags are never
+    // touched — this only changes what the player shows.
+    val customTitle: String? = null
 )
+
+// What the UI should actually show: the custom name if one was set, else the
+// title read from the file's tags.
+val Track.displayTitle: String
+    get() = customTitle?.takeIf { it.isNotBlank() } ?: title
