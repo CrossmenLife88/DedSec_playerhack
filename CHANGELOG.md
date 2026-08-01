@@ -9,12 +9,12 @@ All notable changes to **DEDSEC_PLAYER.BAT** are documented in this file.
 ### English
 
 #### Fixes
-- **Fix that app 'Close' if enter in her via notification
+- Fix that app 'Close' if enter in her via notification
 
 ### Русский
 
 #### Исправления
-- **Исправлено 'Закрытие' приложения когда заходишь в него через уведомление в шторке
+- Исправлено 'Закрытие' приложения когда заходишь в него через уведомление в шторке
 
 ---
 
