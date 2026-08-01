@@ -4,6 +4,20 @@ All notable changes to **DEDSEC_PLAYER.BAT** are documented in this file.
 
 ---
 
+## [1.1.1]
+
+### English
+
+#### Fixes
+- *Fix that app 'Close' if enter in her via notification
+
+### Русский
+
+#### Исправления
+- *Исправлено 'Закрытие' приложения когда заходишь в него через уведомление в шторке
+
+---
+
 ## [1.1.0]
 
 ### English
@@ -26,7 +40,7 @@ All notable changes to **DEDSEC_PLAYER.BAT** are documented in this file.
 #### Database
 - Schema bumped to support folder covers and track renaming. The last bump (adding track renaming) uses a proper non-destructive migration — no data loss going forward.
 
----
+
 
 ### Русский
 
